@@ -1,0 +1,172 @@
+import std/interop.{CStr, Handle};
+
+/// The part of SDL for windows, as long as the value exists.
+struct Library {}
+
+impl Library {
+    fn start() -> Library fails ScreenError {
+        try done(sdl_init(INIT_VIDEO));
+        Library {}
+    }
+}
+
+impl Drop for Library {
+    fn drop(mut self) -> () {
+        sdl_quit();
+    }
+}
+
+/// A window, and what draws in it.
+struct Pane { window: Handle<CWindow>, renderer: Handle<CRenderer> }
+
+impl Pane {
+    fn open(how: WindowOptions) -> Pane fails ScreenError {
+        val title = CStr.new(how.title.replace("\0", "")) catch { _ => panic("no zero is left") };
+        mut window: Option<Handle<CWindow>> = none;
+        mut renderer: Option<Handle<CRenderer>> = none;
+        val fine = sdl_create_window_and_renderer(
+            title,
+            Int32(how.width * how.scale),
+            Int32(how.height * how.scale),
+            WINDOW_RESIZABLE,
+            &window,
+            &renderer,
+        );
+        try done(fine);
+        Pane { window: try given(window), renderer: try given(renderer) }
+    }
+}
+
+impl Drop for Pane {
+    fn drop(mut self) -> () {
+        sdl_destroy_renderer(self.renderer);
+        sdl_destroy_window(self.window);
+    }
+}
+
+/// The number of bytes in the union `SDL_Event`.
+val EVENT_SIZE: Int = 128;
+
+/// Memory of C for one event, and a stream that reads and writes it.
+struct EventMemory { memory: Handle<CMemory>, stream: Handle<CStream> }
+
+impl EventMemory {
+    fn new() -> EventMemory fails ScreenError {
+        val memory = try given(sdl_calloc(1, UInt(EVENT_SIZE)));
+        guard sdl_io_from_mem(memory, UInt(EVENT_SIZE)) is some(stream) else {
+            sdl_free(memory);
+            fail last_error();
+        }
+        EventMemory { memory, stream }
+    }
+
+    /// The bytes of the next event that waits.
+    fn next(self) -> Option<Bytes> {
+        if !sdl_poll_event(self.memory) { return none; }
+        mut to = BytesBuilder.zeros(EVENT_SIZE);
+        _ = sdl_seek_io(self.stream, offset: 0, whence: 0);
+        _ = sdl_read_io(self.stream, &to);
+        some(to.finish())
+    }
+}
+
+impl Drop for EventMemory {
+    fn drop(mut self) -> () {
+        _ = sdl_close_io(self.stream);
+        sdl_free(self.memory);
+    }
+}
+
+/// A window of SDL. The fields are destroyed in this order.
+struct SdlWindow {
+    event: EventMemory,
+    /// Belongs to the renderer of `pane`.
+    texture: Handle<CTexture>,
+    pane: Pane,
+    library: Library,
+    /// The size of a picture in points.
+    width: Int,
+    height: Int,
+}
+
+impl SdlWindow {
+    fn open(how: WindowOptions) -> SdlWindow fails ScreenError {
+        val library = try Library.start();
+        val pane = try Pane.open(how);
+        val width = Int32(how.width);
+        val height = Int32(how.height);
+        try done(sdl_set_render_logical_presentation(
+            pane.renderer,
+            width,
+            height,
+            LOGICAL_PRESENTATION_INTEGER_SCALE,
+        ));
+        val texture = try given(sdl_create_texture(
+            pane.renderer,
+            PIXELFORMAT_XBGR8888,
+            TEXTUREACCESS_STREAMING,
+            width,
+            height,
+        ));
+        try done(sdl_set_texture_scale_mode(texture, SCALEMODE_NEAREST));
+        val event = try EventMemory.new();
+        SdlWindow { event, texture, pane, library, width: how.width, height: how.height }
+    }
+}
+
+impl WindowHandle for SdlWindow {
+    fn show(self, points: Bytes) -> () fails ScreenError {
+        mut memory: Option<Handle<CMemory>> = none;
+        mut pitch: Int32 = 0;
+        try done(sdl_lock_texture(self.texture, none, &memory, &pitch));
+        if memory is some(m) { _ = sdl_memcpy(m, with_pitch(points, self.width * 4, Int(pitch))); }
+        sdl_unlock_texture(self.texture);
+        try done(sdl_render_clear(self.pane.renderer));
+        try done(sdl_render_texture(self.pane.renderer, self.texture, none, none));
+        try done(sdl_render_present(self.pane.renderer));
+    }
+
+    fn events(self) -> List<Event> {
+        mut all: List<Event> = [];
+        while self.event.next() is some(bytes) { if event_of(bytes) is some(e) { all.push(e); } }
+        all
+    }
+}
+
+/// `points`, whose lines have `line` bytes, with lines of `pitch` bytes.
+fn with_pitch(points: Bytes, line: Int, pitch: Int) -> Bytes {
+    if pitch == line { return points; }
+    val gap = BytesBuilder.zeros(pitch - line).finish();
+    mut out = BytesBuilder.new();
+    for at in (0..points.len()).step_by(line) {
+        out.write(points.slice(at..at + line));
+        out.write(gap);
+    }
+    out.finish()
+}
+
+val EVENT_QUIT: UInt32 = 0x100;
+val EVENT_KEY_DOWN: UInt32 = 0x300;
+val EVENT_KEY_UP: UInt32 = 0x301;
+
+/// What the bytes of a `SDL_Event` say. The places of the fields are those of
+/// `SDL_KeyboardEvent` in `SDL_events.h`.
+fn event_of(bytes: Bytes) -> Option<Event> {
+    val kind = bytes.u32_le(0);
+    if kind == EVENT_QUIT { return some(.Quit); }
+    val down = kind == EVENT_KEY_DOWN;
+    if !down && kind != EVENT_KEY_UP { return none; }
+    val repeats = bytes[37] != 0;
+    if repeats { none } else { some(.Key(key_of(Int(bytes.u32_le(24))), down)) }
+}
+
+fn given<T>(own value: Option<T>) -> T fails ScreenError => value ?? fail last_error();
+
+fn done(fine: Bool) -> () fails ScreenError {
+    if !fine { fail last_error(); }
+}
+
+fn last_error() -> ScreenError {
+    guard sdl_get_error() is some(text) else { return .Sdl("unknown error"); }
+    .Sdl(Str.from_utf8_lossy(text.to_bytes()))
+}

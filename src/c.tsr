@@ -1,0 +1,132 @@
+//! The functions of the C library SDL3 that this package calls
+//! (https://wiki.libsdl.org/SDL3/CategoryAPI). They stay inside this module.
+//!
+//! SDL gives and takes some structs and arrays that Tsootr can't pass to C.
+//! They stay in memory of C, and their bytes are copied with `SDL_memcpy`,
+//! `SDL_ReadIO` and `SDL_WriteIO`.
+
+import std/interop.{CStr, Handle};
+
+struct CWindow {}
+struct CRenderer {}
+struct CTexture {}
+/// A stream that reads and writes memory of C.
+struct CStream {}
+/// Memory of C. What is in it depends on the function.
+struct CMemory {}
+
+val INIT_VIDEO: UInt32 = 0x20;
+val WINDOW_RESIZABLE: UInt64 = 0x20;
+/// Bytes in the order red, green, blue, and one that isn't used.
+val PIXELFORMAT_XBGR8888: UInt32 = 0x16561804;
+val TEXTUREACCESS_STREAMING: Int32 = 1;
+val SCALEMODE_NEAREST: Int32 = 0;
+val LOGICAL_PRESENTATION_INTEGER_SCALE: Int32 = 4;
+
+/// The text of the last error on this thread.
+@extern(c, "SDL_GetError")
+fn sdl_get_error() -> Option<CStr>;
+
+@extern(c, "SDL_Init")
+fn sdl_init(flags: UInt32) -> Bool;
+
+@extern(c, "SDL_Quit")
+fn sdl_quit() -> ();
+
+@extern(c, "SDL_CreateWindowAndRenderer")
+fn sdl_create_window_and_renderer(
+    title: CStr,
+    width: Int32,
+    height: Int32,
+    flags: UInt64,
+    mut window: Option<Handle<CWindow>>,
+    mut renderer: Option<Handle<CRenderer>>,
+) -> Bool;
+
+@extern(c, "SDL_DestroyWindow")
+fn sdl_destroy_window(window: Handle<CWindow>) -> ();
+
+@extern(c, "SDL_DestroyRenderer")
+fn sdl_destroy_renderer(renderer: Handle<CRenderer>) -> ();
+
+/// The size of the picture in points, whatever the size of the window is.
+@extern(c, "SDL_SetRenderLogicalPresentation")
+fn sdl_set_render_logical_presentation(
+    renderer: Handle<CRenderer>,
+    width: Int32,
+    height: Int32,
+    mode: Int32,
+) -> Bool;
+
+/// Destroyed together with its renderer.
+@extern(c, "SDL_CreateTexture")
+fn sdl_create_texture(
+    renderer: Handle<CRenderer>,
+    format: UInt32,
+    access: Int32,
+    width: Int32,
+    height: Int32,
+) -> Option<Handle<CTexture>>;
+
+@extern(c, "SDL_SetTextureScaleMode")
+fn sdl_set_texture_scale_mode(texture: Handle<CTexture>, mode: Int32) -> Bool;
+
+/// Gives the memory for new points, and the number of bytes from one line to
+/// the next. `part` is always `none`: the whole picture.
+@extern(c, "SDL_LockTexture")
+fn sdl_lock_texture(
+    texture: Handle<CTexture>,
+    part: Option<Handle<CMemory>>,
+    mut points: Option<Handle<CMemory>>,
+    mut pitch: Int32,
+) -> Bool;
+
+@extern(c, "SDL_UnlockTexture")
+fn sdl_unlock_texture(texture: Handle<CTexture>) -> ();
+
+@extern(c, "SDL_RenderClear")
+fn sdl_render_clear(renderer: Handle<CRenderer>) -> Bool;
+
+@extern(c, "SDL_RenderTexture")
+fn sdl_render_texture(
+    renderer: Handle<CRenderer>,
+    texture: Handle<CTexture>,
+    from: Option<Handle<CMemory>>,
+    to: Option<Handle<CMemory>>,
+) -> Bool;
+
+/// Can wait for the screen.
+@extern(c, "SDL_RenderPresent")
+fn sdl_render_present(renderer: Handle<CRenderer>) -> Bool;
+
+/// Writes the next event to `event`, which has `EVENT_SIZE` bytes.
+@extern(c, "SDL_PollEvent")
+fn sdl_poll_event(event: Handle<CMemory>) -> Bool;
+
+@extern(c, "SDL_PushEvent")
+fn sdl_push_event(event: Handle<CMemory>) -> Bool;
+
+/// Memory filled with zeros.
+@extern(c, "SDL_calloc")
+fn sdl_calloc(count: UInt, size: UInt) -> Option<Handle<CMemory>>;
+
+@extern(c, "SDL_free")
+fn sdl_free(memory: Handle<CMemory>) -> ();
+
+/// Copies `data` to memory that has room for it. The result is `to`.
+@extern(c, "SDL_memcpy")
+fn sdl_memcpy(to: Handle<CMemory>, data: Bytes) -> Option<Handle<CMemory>>;
+
+/// A stream that reads and writes `size` bytes at `memory`.
+@extern(c, "SDL_IOFromMem")
+fn sdl_io_from_mem(memory: Handle<CMemory>, size: UInt) -> Option<Handle<CStream>>;
+
+/// Moves to `offset` bytes from the start, when `whence` is 0.
+@extern(c, "SDL_SeekIO")
+fn sdl_seek_io(stream: Handle<CStream>, offset: Int64, whence: Int32) -> Int64;
+
+@extern(c, "SDL_ReadIO")
+fn sdl_read_io(stream: Handle<CStream>, mut to: BytesBuilder) -> UInt;
+
+@extern(c, "SDL_CloseIO")
+fn sdl_close_io(stream: Handle<CStream>) -> Bool;

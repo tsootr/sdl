@@ -1,0 +1,9 @@
+[package]
+name = "github.com/tsootr/sdl"
+version = "0.1.0"
+edition = "2026"
+license = "MIT OR Apache-2.0"
+
+[interop]
+c = true
+libs = ["libSDL3.so.0"]

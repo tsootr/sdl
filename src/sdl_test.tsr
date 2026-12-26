@@ -1,0 +1,96 @@
+import ~/testing.{FakeScreen};
+
+/// The bytes of an event about a key, as SDL stores them.
+fn key_event(code: Int, down: Bool, repeats: Bool = false) -> Bytes {
+    mut b = BytesBuilder.new();
+    b.put_u32_le(if down { EVENT_KEY_DOWN } else { EVENT_KEY_UP });
+    b.write(BytesBuilder.zeros(20).finish());
+    b.put_u32_le(UInt32(code));
+    b.write(BytesBuilder.zeros(8).finish());
+    b.write_byte(if down { 1 } else { 0 });
+    b.write_byte(if repeats { 1 } else { 0 });
+    b.write(BytesBuilder.zeros(EVENT_SIZE - 38).finish());
+    b.finish()
+}
+
+fn quit_event() -> Bytes {
+    mut b = BytesBuilder.new();
+    b.put_u32_le(EVENT_QUIT);
+    b.write(BytesBuilder.zeros(EVENT_SIZE - 4).finish());
+    b.finish()
+}
+
+test "the numbers of the keys" {
+    for (code, key) in [
+        (4, Key.A),
+        (29, .Z),
+        (30, .One),
+        (39, .Zero),
+        (40, .Enter),
+        (44, .Space),
+        (79, .Right),
+        (82, .Up),
+        (229, .RightShift),
+        (58, .Other(58)),
+        (3, .Other(3)),
+    ] { expect_eq(key_of(code), key); }
+}
+
+test "the bytes of an event" {
+    expect_eq(event_of(key_event(29, down: true)), some(.Key(.Z, down: true)));
+    expect_eq(event_of(key_event(82, down: false)), some(.Key(.Up, down: false)));
+    expect_eq(event_of(key_event(29, down: true, repeats: true)), none);
+    expect_eq(event_of(quit_event()), some(.Quit));
+    expect_eq(event_of(BytesBuilder.zeros(EVENT_SIZE).finish()), none);
+}
+
+test "lines with a gap" {
+    expect_eq(with_pitch(b"abcdef", line: 3, pitch: 3), b"abcdef");
+    expect_eq(with_pitch(b"abcdef", line: 3, pitch: 5), b"abc\0\0def\0\0");
+}
+
+fn small() -> WindowOptions => WindowOptions { title: "test", width: 3, height: 2, scale: 4 };
+
+test "the fake screen plays the user" {
+    val screen = FakeScreen.new([[.Key(.X, down: true)], []]);
+    using Screen = screen {
+        mut w = try Screen.open(small());
+        try w.show(b"123412341234123412341234");
+        expect_eq(w.events(), [.Key(.X, down: true)]);
+        expect_eq(w.events(), []);
+        expect_eq(w.events(), [.Quit]);
+    }
+    expect_eq(screen.pictures(), [b"123412341234123412341234"]);
+    expect_eq(screen.windows(), [small()]);
+}
+
+/// Sends an event through the queue of SDL.
+fn push(event: Bytes) -> () fails ScreenError {
+    val memory = try given(sdl_calloc(1, UInt(EVENT_SIZE)));
+    _ = sdl_memcpy(memory, event);
+    val fine = sdl_push_event(memory);
+    sdl_free(memory);
+    try done(fine);
+}
+
+// This test needs SDL_VIDEO_DRIVER=dummy, which `tools/test.sh` sets, or a
+// screen, where a window appears for a moment.
+@integration
+test "a window of SDL" {
+    for _ in 0..3 {
+        mut w = try Sdl.open(small());
+        for n in 0..10 { try w.show("{n}".repeat(24).to_bytes()); }
+        _ = w.events();
+        try push(key_event(29, down: true));
+        try push(key_event(29, down: true, repeats: true));
+        try push(key_event(29, down: false));
+        try push(quit_event());
+        expect_eq(w.events(), [.Key(.Z, down: true), .Key(.Z, down: false), .Quit]);
+        expect_eq(w.events(), []);
+    }
+}
+
+@integration
+test "SDL says what is wrong" {
+    expect_err(Sdl.open(WindowOptions { title: "", width: 0, height: 1 }), .Sdl(_));
+}

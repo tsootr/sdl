@@ -1,0 +1,46 @@
+//! A screen for tests.
+
+import std/sync.{Mutex};
+
+import ~.{Event, Screen, ScreenError, Window, WindowHandle, WindowOptions};
+
+/// A screen without a computer screen: it plays the user, and keeps every
+/// picture. A copy is the same screen.
+@derive(Copy)
+pub struct FakeScreen { state: Arc<Mutex<State>> }
+
+struct State { waiting: List<List<Event>>, pictures: List<Bytes>, windows: List<WindowOptions> }
+
+impl FakeScreen {
+    /// Each call of `Window.events` gives the next list of `events`. When
+    /// there are no more, it gives `Quit`.
+    pub fn new(own events: List<List<Event>> = []) -> FakeScreen {
+        val state = State { waiting: events, pictures: [], windows: [] };
+        FakeScreen { state: Arc.new(Mutex.new(state)) }
+    }
+
+    /// The pictures that were shown.
+    pub fn pictures(self) -> List<Bytes> => self.state.lock(fn(mut s) => s.pictures.copy());
+
+    /// The windows that were opened.
+    pub fn windows(self) -> List<WindowOptions> => self.state.lock(fn(mut s) => s.windows.copy());
+}
+
+impl Screen for FakeScreen {
+    fn open(self, how: WindowOptions) -> Window fails ScreenError {
+        self.state.lock(fn(mut s) => s.windows.push(how.copy()));
+        Window.new(FakeWindow { state: self.state }, how)
+    }
+}
+
+struct FakeWindow { state: Arc<Mutex<State>> }
+
+impl WindowHandle for FakeWindow {
+    fn show(self, points: Bytes) -> () fails ScreenError {
+        self.state.lock(fn(mut s) => s.pictures.push(points));
+    }
+
+    fn events(self) -> List<Event> => self.state.lock(
+        fn(mut s) => if s.waiting.is_empty() { [Event.Quit] } else { s.waiting.remove(0) },
+    );
+}
