@@ -1,12 +1,13 @@
-//! A window that shows pictures and reports keys, through the C library SDL3.
+//! A window that shows pictures and reports keys, and sound, through the C
+//! library SDL3.
 //!
 //! SDL must be used by the thread that starts the program. So a program opens
-//! its window in `main`, before it starts other tasks.
+//! its window and its sound in `main`, before it starts other tasks.
 
 @derive(Error, Eq, Debug)
-pub enum ScreenError {
+pub enum SdlError {
     /// What SDL says about it.
-    @{ msg: "the window: {text}" }
+    @{ msg: "SDL: {text}" }
     Sdl(text: Str),
 }
 
@@ -35,12 +36,12 @@ pub struct WindowOptions {
 /// The screen of the computer. `Sdl` is the real one, and tests use
 /// `FakeScreen`.
 pub capability trait Screen {
-    fn open(self, how: WindowOptions) -> Window fails ScreenError;
+    fn open(self, how: WindowOptions) -> Window fails SdlError;
 }
 
 /// What a `Window` calls. Programs use `Window`.
 pub trait WindowHandle {
-    fn show(self, points: Bytes) -> () fails ScreenError;
+    fn show(self, points: Bytes) -> () fails SdlError;
     /// What happened since the last call, in order.
     fn events(self) -> List<Event>;
 }
@@ -57,7 +58,7 @@ impl Window {
 
     /// Shows a picture: four bytes for each point, line by line. They are red,
     /// green, blue, and one that isn't used.
-    pub fn show(mut self, points: Bytes) -> () fails ScreenError {
+    pub fn show(mut self, points: Bytes) -> () fails SdlError {
         if points.len() != self.size {
             panic("a picture of {points.len()} bytes for a window that needs {self.size}");
         }
@@ -72,7 +73,7 @@ impl Window {
 pub struct Sdl;
 
 impl Screen for Sdl {
-    fn open(self, how: WindowOptions) -> Window fails ScreenError {
+    fn open(self, how: WindowOptions) -> Window fails SdlError {
         Window.new(try SdlWindow.open(how), how)
     }
 }

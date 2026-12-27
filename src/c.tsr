@@ -10,15 +10,19 @@ import std/interop.{CStr, Handle};
 struct CWindow {}
 struct CRenderer {}
 struct CTexture {}
+struct CAudio {}
 /// A stream that reads and writes memory of C.
 struct CStream {}
 /// Memory of C. What is in it depends on the function.
 struct CMemory {}
 
+val INIT_AUDIO: UInt32 = 0x10;
 val INIT_VIDEO: UInt32 = 0x20;
 val WINDOW_RESIZABLE: UInt64 = 0x20;
 /// Bytes in the order red, green, blue, and one that isn't used.
 val PIXELFORMAT_XBGR8888: UInt32 = 0x16561804;
+val AUDIO_S16LE: UInt32 = 0x8010;
+val AUDIO_DEVICE_DEFAULT_PLAYBACK: UInt32 = 0xFFFFFFFF;
 val TEXTUREACCESS_STREAMING: Int32 = 1;
 val SCALEMODE_NEAREST: Int32 = 0;
 val LOGICAL_PRESENTATION_INTEGER_SCALE: Int32 = 4;
@@ -27,11 +31,11 @@ val LOGICAL_PRESENTATION_INTEGER_SCALE: Int32 = 4;
 @extern(c, "SDL_GetError")
 fn sdl_get_error() -> Option<CStr>;
 
-@extern(c, "SDL_Init")
-fn sdl_init(flags: UInt32) -> Bool;
+@extern(c, "SDL_InitSubSystem")
+fn sdl_init_sub_system(part: UInt32) -> Bool;
 
-@extern(c, "SDL_Quit")
-fn sdl_quit() -> ();
+@extern(c, "SDL_QuitSubSystem")
+fn sdl_quit_sub_system(part: UInt32) -> ();
 
 @extern(c, "SDL_CreateWindowAndRenderer")
 fn sdl_create_window_and_renderer(
@@ -130,3 +134,28 @@ fn sdl_read_io(stream: Handle<CStream>, mut to: BytesBuilder) -> UInt;
 
 @extern(c, "SDL_CloseIO")
 fn sdl_close_io(stream: Handle<CStream>) -> Bool;
+
+/// `spec` is a `SDL_AudioSpec`: three numbers of four bytes. The last two
+/// parameters are for a function that SDL calls, and always `none`.
+@extern(c, "SDL_OpenAudioDeviceStream")
+fn sdl_open_audio_device_stream(
+    device: UInt32,
+    spec: Handle<CMemory>,
+    callback: Option<Handle<CMemory>>,
+    data: Option<Handle<CMemory>>,
+) -> Option<Handle<CAudio>>;
+
+@extern(c, "SDL_ResumeAudioStreamDevice")
+fn sdl_resume_audio_stream_device(stream: Handle<CAudio>) -> Bool;
+
+/// C declares the number of bytes as `int`, so there must be less than 2 GiB.
+@extern(c, "SDL_PutAudioStreamData")
+fn sdl_put_audio_stream_data(stream: Handle<CAudio>, data: Bytes) -> Bool;
+
+/// The number of bytes that wait, or -1.
+@extern(c, "SDL_GetAudioStreamQueued")
+fn sdl_get_audio_stream_queued(stream: Handle<CAudio>) -> Int32;
+
+/// Closes the device, too.
+@extern(c, "SDL_DestroyAudioStream")
+fn sdl_destroy_audio_stream(stream: Handle<CAudio>) -> ();

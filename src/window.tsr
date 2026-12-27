@@ -1,18 +1,18 @@
 import std/interop.{CStr, Handle};
 
-/// The part of SDL for windows, as long as the value exists.
-struct Library {}
+/// A part of SDL, as long as the value exists. SDL counts how many use it.
+struct Library { part: UInt32 }
 
 impl Library {
-    fn start() -> Library fails ScreenError {
-        try done(sdl_init(INIT_VIDEO));
-        Library {}
+    fn start(part: UInt32) -> Library fails SdlError {
+        try done(sdl_init_sub_system(part));
+        Library { part }
     }
 }
 
 impl Drop for Library {
     fn drop(mut self) -> () {
-        sdl_quit();
+        sdl_quit_sub_system(self.part);
     }
 }
 
@@ -20,7 +20,7 @@ impl Drop for Library {
 struct Pane { window: Handle<CWindow>, renderer: Handle<CRenderer> }
 
 impl Pane {
-    fn open(how: WindowOptions) -> Pane fails ScreenError {
+    fn open(how: WindowOptions) -> Pane fails SdlError {
         val title = CStr.new(how.title.replace("\0", "")) catch { _ => panic("no zero is left") };
         mut window: Option<Handle<CWindow>> = none;
         mut renderer: Option<Handle<CRenderer>> = none;
@@ -51,7 +51,7 @@ val EVENT_SIZE: Int = 128;
 struct EventMemory { memory: Handle<CMemory>, stream: Handle<CStream> }
 
 impl EventMemory {
-    fn new() -> EventMemory fails ScreenError {
+    fn new() -> EventMemory fails SdlError {
         val memory = try given(sdl_calloc(1, UInt(EVENT_SIZE)));
         guard sdl_io_from_mem(memory, UInt(EVENT_SIZE)) is some(stream) else {
             sdl_free(memory);
@@ -90,8 +90,8 @@ struct SdlWindow {
 }
 
 impl SdlWindow {
-    fn open(how: WindowOptions) -> SdlWindow fails ScreenError {
-        val library = try Library.start();
+    fn open(how: WindowOptions) -> SdlWindow fails SdlError {
+        val library = try Library.start(INIT_VIDEO);
         val pane = try Pane.open(how);
         val width = Int32(how.width);
         val height = Int32(how.height);
@@ -115,7 +115,7 @@ impl SdlWindow {
 }
 
 impl WindowHandle for SdlWindow {
-    fn show(self, points: Bytes) -> () fails ScreenError {
+    fn show(self, points: Bytes) -> () fails SdlError {
         mut memory: Option<Handle<CMemory>> = none;
         mut pitch: Int32 = 0;
         try done(sdl_lock_texture(self.texture, none, &memory, &pitch));
@@ -160,13 +160,13 @@ fn event_of(bytes: Bytes) -> Option<Event> {
     if repeats { none } else { some(.Key(key_of(Int(bytes.u32_le(24))), down)) }
 }
 
-fn given<T>(own value: Option<T>) -> T fails ScreenError => value ?? fail last_error();
+fn given<T>(own value: Option<T>) -> T fails SdlError => value ?? fail last_error();
 
-fn done(fine: Bool) -> () fails ScreenError {
+fn done(fine: Bool) -> () fails SdlError {
     if !fine { fail last_error(); }
 }
 
-fn last_error() -> ScreenError {
+fn last_error() -> SdlError {
     guard sdl_get_error() is some(text) else { return .Sdl("unknown error"); }
     .Sdl(Str.from_utf8_lossy(text.to_bytes()))
 }

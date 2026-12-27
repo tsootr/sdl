@@ -65,7 +65,7 @@ test "the fake screen plays the user" {
 }
 
 /// Sends an event through the queue of SDL.
-fn push(event: Bytes) -> () fails ScreenError {
+fn push(event: Bytes) -> () fails SdlError {
     val memory = try given(sdl_calloc(1, UInt(EVENT_SIZE)));
     _ = sdl_memcpy(memory, event);
     val fine = sdl_push_event(memory);
@@ -93,4 +93,16 @@ test "a window of SDL" {
 @integration
 test "SDL says what is wrong" {
     expect_err(Sdl.open(WindowOptions { title: "", width: 0, height: 1 }), .Sdl(_));
+}
+
+@integration
+test "sound of SDL" with Clock {
+    for _ in 0..2 {
+        mut s = try Sdl.start(rate: 48000);
+        try s.play(BytesBuilder.zeros(48000 * 4).finish());
+        val waiting = s.waiting();
+        expect(waiting in 1..=48000);
+        sleep(100ms);
+        expect(s.waiting() < waiting);
+    }
 }

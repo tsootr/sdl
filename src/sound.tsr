@@ -1,0 +1,81 @@
+import std/interop.{Handle};
+
+/// The speaker of the computer. `Sdl` is the real one, and tests use
+/// `FakeSpeaker`.
+pub capability trait Speaker {
+    /// Sound with `rate` samples in a second.
+    fn start(self, rate: Int) -> Sound fails SdlError;
+}
+
+/// What a `Sound` calls. Programs use `Sound`.
+pub trait SoundHandle {
+    fn play(self, samples: Bytes) -> () fails SdlError;
+    fn waiting(self) -> Int;
+}
+
+/// How many bytes a sample has: 16 bits for the left side and for the right.
+val SAMPLE_SIZE = 4;
+
+/// An open way to the speaker. It ends with the value.
+pub struct Sound { handle: SoundHandle }
+
+impl Sound {
+    /// The sound that `handle` controls.
+    pub fn new(own handle: SoundHandle) -> Sound => Sound { handle };
+
+    /// Plays samples after those that still wait: 16 bits for the left side,
+    /// and 16 for the right, each with the lowest byte first.
+    pub fn play(mut self, samples: Bytes) -> () fails SdlError {
+        if samples.len() % SAMPLE_SIZE != 0 { panic("half a sample"); }
+        try self.handle.play(samples);
+    }
+
+    /// How many samples weren't played yet.
+    pub fn waiting(self) -> Int => self.handle.waiting() / SAMPLE_SIZE;
+}
+
+impl Speaker for Sdl {
+    fn start(self, rate: Int) -> Sound fails SdlError => Sound.new(try SdlSound.open(rate));
+}
+
+/// Closes the device before the library ends.
+struct SdlSound { stream: Stream, library: Library }
+
+struct Stream(Handle<CAudio>);
+
+impl Drop for Stream {
+    fn drop(mut self) -> () {
+        sdl_destroy_audio_stream(self.0);
+    }
+}
+
+impl SdlSound {
+    fn open(rate: Int) -> SdlSound fails SdlError {
+        val library = try Library.start(INIT_AUDIO);
+        mut spec = BytesBuilder.new();
+        spec.put_u32_le(AUDIO_S16LE);
+        spec.put_u32_le(2);
+        spec.put_u32_le(UInt32(rate));
+        val memory = try given(sdl_calloc(1, UInt(spec.len())));
+        _ = sdl_memcpy(memory, spec.finish());
+        val stream = sdl_open_audio_device_stream(
+            AUDIO_DEVICE_DEFAULT_PLAYBACK,
+            memory,
+            none,
+            none,
+        );
+        sdl_free(memory);
+        val s = SdlSound { stream: Stream(try given(stream)), library };
+        // A new device waits.
+        try done(sdl_resume_audio_stream_device(s.stream.0));
+        s
+    }
+}
+
+impl SoundHandle for SdlSound {
+    fn play(self, samples: Bytes) -> () fails SdlError {
+        try done(sdl_put_audio_stream_data(self.stream.0, samples));
+    }
+
+    fn waiting(self) -> Int => Int(sdl_get_audio_stream_queued(self.stream.0)).max(0);
+}

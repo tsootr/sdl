@@ -1,8 +1,18 @@
-//! A screen for tests.
+//! A screen and a speaker for tests.
 
 import std/sync.{Mutex};
 
-import ~.{Event, Screen, ScreenError, Window, WindowHandle, WindowOptions};
+import ~.{
+    Event,
+    Screen,
+    SdlError,
+    Sound,
+    SoundHandle,
+    Speaker,
+    Window,
+    WindowHandle,
+    WindowOptions,
+};
 
 /// A screen without a computer screen: it plays the user, and keeps every
 /// picture. A copy is the same screen.
@@ -27,7 +37,7 @@ impl FakeScreen {
 }
 
 impl Screen for FakeScreen {
-    fn open(self, how: WindowOptions) -> Window fails ScreenError {
+    fn open(self, how: WindowOptions) -> Window fails SdlError {
         self.state.lock(fn(mut s) => s.windows.push(how.copy()));
         Window.new(FakeWindow { state: self.state }, how)
     }
@@ -36,11 +46,40 @@ impl Screen for FakeScreen {
 struct FakeWindow { state: Arc<Mutex<State>> }
 
 impl WindowHandle for FakeWindow {
-    fn show(self, points: Bytes) -> () fails ScreenError {
+    fn show(self, points: Bytes) -> () fails SdlError {
         self.state.lock(fn(mut s) => s.pictures.push(points));
     }
 
     fn events(self) -> List<Event> => self.state.lock(
         fn(mut s) => if s.waiting.is_empty() { [Event.Quit] } else { s.waiting.remove(0) },
     );
+}
+
+/// A speaker without sound: it keeps what was played, and nothing waits. A
+/// copy is the same speaker.
+@derive(Copy)
+pub struct FakeSpeaker { played: Arc<Mutex<Bytes>> }
+
+impl FakeSpeaker {
+    pub fn new() -> FakeSpeaker => FakeSpeaker { played: Arc.new(Mutex.new(b"")) };
+
+    /// Everything that was played: 16 bits for the left and the right side in
+    /// turn.
+    pub fn played(self) -> Bytes => self.played.lock(fn(mut b) => b);
+}
+
+impl Speaker for FakeSpeaker {
+    fn start(self, rate: Int) -> Sound fails SdlError => Sound.new(FakeSound {
+        played: self.played,
+    });
+}
+
+struct FakeSound { played: Arc<Mutex<Bytes>> }
+
+impl SoundHandle for FakeSound {
+    fn play(self, samples: Bytes) -> () fails SdlError {
+        self.played.lock(fn(mut b) => { b += samples; });
+    }
+
+    fn waiting(self) -> Int => 0;
 }
