@@ -35,6 +35,8 @@ fn run() -> () fails Error with Clock, Screen {
 - Open the window in `main`, before the program starts other tasks. SDL wants the thread that started the program.
 - `src/c.tsr` has all the C functions. There is no C code here.
 
+[examples/apples](examples/apples) is a small game with tests, to begin with.
+
 `tools/test.sh` runs the tests, without a visible window and without sound.
 
 MIT or Apache-2.0, as you like.

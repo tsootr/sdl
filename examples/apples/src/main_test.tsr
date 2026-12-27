@@ -1,0 +1,35 @@
+import std/testing.{FakeClock};
+
+import github.com/tsootr/sdl.{Event, Screen};
+import github.com/tsootr/sdl/testing.{FakeScreen};
+
+test "the basket stays in the picture" {
+    mut g = Game.new();
+    for _ in 0..50 { g.step(left: true, right: false); }
+    expect_eq(g.basket, 0);
+    for _ in 0..50 { g.step(left: false, right: true); }
+    expect_eq(g.basket, WIDTH - BASKET);
+}
+
+test "an apple is caught or missed" {
+    mut g = Game.new();
+    g.basket = 20;
+    while g.y < GROUND - APPLE - 1 { g.step(left: false, right: false); }
+    expect_eq((g.caught, g.missed), (0, 0));
+    g.step(left: false, right: false);
+    expect_eq((g.caught, g.missed), (1, 0));
+    // The next one falls at 51, and the basket ends at 32.
+    for _ in 0..GROUND { g.step(left: false, right: false); }
+    expect_eq((g.caught, g.missed), (1, 1));
+}
+
+test "the user moves the basket to the first apple, and goes" {
+    // Seven pictures to the left, and then the window is closed at 100.
+    mut events: List<List<Event>> = List.from_fn(100, fn(_) => []);
+    events[0] = [.Key(.Left, down: true)];
+    events[7] = [.Key(.Left, down: false)];
+    events.push([.Quit]);
+    val screen = FakeScreen.new(events);
+    using Clock = FakeClock.epoch(), Screen = screen { expect_eq(try play(), 1); }
+    expect_eq(screen.pictures().len(), 100);
+}

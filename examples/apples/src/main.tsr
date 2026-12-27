@@ -1,0 +1,96 @@
+import github.com/tsootr/sdl.{Screen, Sdl, WindowOptions};
+
+/// The size of the picture, in points.
+val WIDTH = 80;
+val HEIGHT = 60;
+
+/// How wide the basket is, and where it stands.
+val BASKET = 12;
+val GROUND = HEIGHT - 3;
+
+/// How large an apple is.
+val APPLE = 4;
+
+/// Everything the game knows. It uses no capability, so a test can play it.
+struct Game {
+    /// The left edge of the basket.
+    basket: Int,
+    /// The left upper corner of the apple.
+    x: Int,
+    y: Int,
+    caught: Int,
+    missed: Int,
+}
+
+impl Game {
+    fn new() -> Game => Game { basket: 34, x: 20, y: 0, caught: 0, missed: 0 };
+
+    /// What happens until the next picture.
+    fn step(mut self, left: Bool, right: Bool) -> () {
+        if left { self.basket = (self.basket - 2).max(0); }
+        if right { self.basket = (self.basket + 2).min(WIDTH - BASKET); }
+        self.y += 1;
+        if self.y + APPLE < GROUND { return; }
+        if self.x + APPLE > self.basket && self.x < self.basket + BASKET {
+            self.caught += 1;
+        } else {
+            self.missed += 1;
+        }
+        // The next apple falls somewhere else.
+        self.x = (self.x + 31) % (WIDTH - APPLE);
+        self.y = 0;
+    }
+
+    /// The picture: red, green, blue and an unused byte for each point.
+    fn picture(self) -> Bytes {
+        mut out = BytesBuilder.new();
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                val apple = x in self.x..self.x + APPLE && y in self.y..self.y + APPLE;
+                val basket = x in self.basket..self.basket + BASKET && y >= GROUND;
+                out.write(
+                    if apple {
+                        b"\xE0\x30\x30\x00"
+                    } else if basket {
+                        b"\xA0\x70\x30\x00"
+                    } else {
+                        b"\x90\xC8\xF0\x00"
+                    },
+                );
+            }
+        }
+        out.finish()
+    }
+}
+
+/// Plays until the window is closed, or three apples were missed. Gives how
+/// many were caught.
+fn play() -> Int fails Error with Clock, Screen {
+    mut window = try Screen.open(WindowOptions {
+        title: "Apples",
+        width: WIDTH,
+        height: HEIGHT,
+        scale: 8,
+    });
+    mut game = Game.new();
+    mut left = false;
+    mut right = false;
+    while game.missed < 3 {
+        for e in window.events() {
+            match e {
+                .Key(.Left, down) => left = down,
+                .Key(.Right, down) => right = down,
+                .Quit | .Key(.Escape, ..) => return game.caught,
+                _ => {}
+            }
+        }
+        game.step(left, right);
+        try window.show(game.picture());
+        sleep(16ms);
+    }
+    game.caught
+}
+
+fn main() -> () fails Error {
+    using Screen = Sdl { println("caught: {try play()}"); }
+}
