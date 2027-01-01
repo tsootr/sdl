@@ -17,7 +17,7 @@ import ~.{
 /// A screen without a computer screen: it plays the user, and keeps every
 /// picture. A copy is the same screen.
 @derive(Copy)
-pub struct FakeScreen { state: Arc<Mutex<State>> }
+pub struct FakeScreen { state: SyncSharedPtr<Mutex<State>> }
 
 struct State { waiting: List<List<Event>>, pictures: List<Bytes>, windows: List<WindowOptions> }
 
@@ -26,7 +26,7 @@ impl FakeScreen {
     /// there are no more, it gives `Quit`.
     pub fn new(own events: List<List<Event>> = []) -> FakeScreen {
         val state = State { waiting: events, pictures: [], windows: [] };
-        FakeScreen { state: Arc.new(Mutex.new(state)) }
+        FakeScreen { state: SyncSharedPtr.new(Mutex.new(state)) }
     }
 
     /// The pictures that were shown.
@@ -43,7 +43,7 @@ impl Screen for FakeScreen {
     }
 }
 
-struct FakeWindow { state: Arc<Mutex<State>> }
+struct FakeWindow { state: SyncSharedPtr<Mutex<State>> }
 
 impl WindowHandle for FakeWindow {
     fn show(self, points: Bytes) -> () fails SdlError {
@@ -58,10 +58,10 @@ impl WindowHandle for FakeWindow {
 /// A speaker without sound: it keeps what was played, and nothing waits. A
 /// copy is the same speaker.
 @derive(Copy)
-pub struct FakeSpeaker { played: Arc<Mutex<Bytes>> }
+pub struct FakeSpeaker { played: SyncSharedPtr<Mutex<Bytes>> }
 
 impl FakeSpeaker {
-    pub fn new() -> FakeSpeaker => FakeSpeaker { played: Arc.new(Mutex.new(b"")) };
+    pub fn new() -> FakeSpeaker => FakeSpeaker { played: SyncSharedPtr.new(Mutex.new(b"")) };
 
     /// Everything that was played: 16 bits for the left and the right side in
     /// turn.
@@ -74,7 +74,7 @@ impl Speaker for FakeSpeaker {
     });
 }
 
-struct FakeSound { played: Arc<Mutex<Bytes>> }
+struct FakeSound { played: SyncSharedPtr<Mutex<Bytes>> }
 
 impl SoundHandle for FakeSound {
     fn play(self, samples: Bytes) -> () fails SdlError {
