@@ -2,13 +2,13 @@ import std/interop.{Handle};
 
 /// The speaker of the computer. `Sdl` is the real one, and tests use
 /// `FakeSpeaker`.
-pub capability trait Speaker {
+export capability trait Speaker {
     /// Sound with `rate` samples in a second.
     fn start(self, rate: Int) -> Sound fails SdlError;
 }
 
 /// What a `Sound` calls. Programs use `Sound`.
-pub trait SoundHandle {
+export trait SoundHandle {
     fn play(self, samples: Bytes) -> () fails SdlError;
     fn waiting(self) -> Int;
 }
@@ -17,21 +17,21 @@ pub trait SoundHandle {
 val SAMPLE_SIZE = 4;
 
 /// An open way to the speaker. It ends with the value.
-pub struct Sound { handle: SoundHandle }
+export opaque struct Sound { handle: SoundHandle }
 
 impl Sound {
     /// The sound that `handle` controls.
-    pub fn new(own handle: SoundHandle) -> Sound => Sound { handle };
+    fn new(own handle: SoundHandle) -> Sound => Sound { handle };
 
     /// Plays samples after those that still wait: 16 bits for the left side,
     /// and 16 for the right, each with the lowest byte first.
-    pub fn play(mut self, samples: Bytes) -> () fails SdlError {
+    fn play(mut self, samples: Bytes) -> () fails SdlError {
         if samples.len() % SAMPLE_SIZE != 0 { panic("half a sample"); }
         try self.handle.play(samples);
     }
 
     /// How many samples weren't played yet.
-    pub fn waiting(self) -> Int => self.handle.waiting() / SAMPLE_SIZE;
+    fn waiting(self) -> Int => self.handle.waiting() / SAMPLE_SIZE;
 }
 
 impl Speaker for Sdl {

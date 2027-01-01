@@ -17,23 +17,23 @@ import ~.{
 /// A screen without a computer screen: it plays the user, and keeps every
 /// picture. A copy is the same screen.
 @derive(Copy)
-pub struct FakeScreen { state: SyncSharedPtr<Mutex<State>> }
+export opaque struct FakeScreen { state: SyncSharedPtr<Mutex<State>> }
 
 struct State { waiting: List<List<Event>>, pictures: List<Bytes>, windows: List<WindowOptions> }
 
 impl FakeScreen {
     /// Each call of `Window.events` gives the next list of `events`. When
     /// there are no more, it gives `Quit`.
-    pub fn new(own events: List<List<Event>> = []) -> FakeScreen {
+    fn new(own events: List<List<Event>> = []) -> FakeScreen {
         val state = State { waiting: events, pictures: [], windows: [] };
         FakeScreen { state: SyncSharedPtr.new(Mutex.new(state)) }
     }
 
     /// The pictures that were shown.
-    pub fn pictures(self) -> List<Bytes> => self.state.lock(fn(mut s) => s.pictures.copy());
+    fn pictures(self) -> List<Bytes> => self.state.lock(fn(mut s) => s.pictures.copy());
 
     /// The windows that were opened.
-    pub fn windows(self) -> List<WindowOptions> => self.state.lock(fn(mut s) => s.windows.copy());
+    fn windows(self) -> List<WindowOptions> => self.state.lock(fn(mut s) => s.windows.copy());
 }
 
 impl Screen for FakeScreen {
@@ -58,14 +58,14 @@ impl WindowHandle for FakeWindow {
 /// A speaker without sound: it keeps what was played, and nothing waits. A
 /// copy is the same speaker.
 @derive(Copy)
-pub struct FakeSpeaker { played: SyncSharedPtr<Mutex<Bytes>> }
+export opaque struct FakeSpeaker { played: SyncSharedPtr<Mutex<Bytes>> }
 
 impl FakeSpeaker {
-    pub fn new() -> FakeSpeaker => FakeSpeaker { played: SyncSharedPtr.new(Mutex.new(b"")) };
+    fn new() -> FakeSpeaker => FakeSpeaker { played: SyncSharedPtr.new(Mutex.new(b"")) };
 
     /// Everything that was played: 16 bits for the left and the right side in
     /// turn.
-    pub fn played(self) -> Bytes => self.played.lock(fn(mut b) => b);
+    fn played(self) -> Bytes => self.played.lock(fn(mut b) => b);
 }
 
 impl Speaker for FakeSpeaker {

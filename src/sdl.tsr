@@ -5,7 +5,7 @@
 //! its window and its sound in `main`, before it starts other tasks.
 
 @derive(Error, Eq, Debug)
-pub enum SdlError {
+export enum SdlError {
     /// What SDL says about it.
     @{ msg: "SDL: {text}" }
     Sdl(text: Str),
@@ -13,7 +13,7 @@ pub enum SdlError {
 
 /// Something that the user did.
 @derive(Plain, Eq, Debug)
-pub enum Event {
+export enum Event {
     /// The window should close.
     Quit,
     /// A key went down or up. A key that is held is reported once.
@@ -21,9 +21,8 @@ pub enum Event {
 }
 
 /// What a new window looks like.
-@open
 @derive(Eq, Debug, Copy)
-pub struct WindowOptions {
+export struct WindowOptions {
     title: Str,
     /// The size of the pictures, in points.
     width: Int,
@@ -35,30 +34,30 @@ pub struct WindowOptions {
 
 /// The screen of the computer. `Sdl` is the real one, and tests use
 /// `FakeScreen`.
-pub capability trait Screen {
+export capability trait Screen {
     fn open(self, how: WindowOptions) -> Window fails SdlError;
 }
 
 /// What a `Window` calls. Programs use `Window`.
-pub trait WindowHandle {
+export trait WindowHandle {
     fn show(self, points: Bytes) -> () fails SdlError;
     /// What happened since the last call, in order.
     fn events(self) -> List<Event>;
 }
 
 /// An open window. It closes when the value ends.
-pub struct Window { handle: WindowHandle, size: Int }
+export opaque struct Window { handle: WindowHandle, size: Int }
 
 impl Window {
     /// The window that `handle` controls.
-    pub fn new(own handle: WindowHandle, how: WindowOptions) -> Window => Window {
+    fn new(own handle: WindowHandle, how: WindowOptions) -> Window => Window {
         handle,
         size: how.width * how.height * 4,
     };
 
     /// Shows a picture: four bytes for each point, line by line. They are red,
     /// green, blue, and one that isn't used.
-    pub fn show(mut self, points: Bytes) -> () fails SdlError {
+    fn show(mut self, points: Bytes) -> () fails SdlError {
         if points.len() != self.size {
             panic("a picture of {points.len()} bytes for a window that needs {self.size}");
         }
@@ -66,11 +65,11 @@ impl Window {
     }
 
     /// What happened since the last call, in order.
-    pub fn events(mut self) -> List<Event> => self.handle.events();
+    fn events(mut self) -> List<Event> => self.handle.events();
 }
 
 /// The real screen. It has one window at a time.
-pub struct Sdl;
+export struct Sdl;
 
 impl Screen for Sdl {
     fn open(self, how: WindowOptions) -> Window fails SdlError {

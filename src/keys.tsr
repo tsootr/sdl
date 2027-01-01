@@ -1,7 +1,7 @@
 /// A key, by its place on the keyboard: `Z` is the key that has a Z on an
 /// American keyboard, whatever is printed on it.
 @derive(Plain, Eq, Hash, Debug)
-pub enum Key {
+export enum Key {
     A,
     B,
     C,
